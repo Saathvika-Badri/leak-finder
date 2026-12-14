@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pipeline Leak Finder</title>
+<meta name="claude:search" content="A demo CRM dashboard with mock leads. It flags leads left without a timely follow-up and drafts a WhatsApp or call script for each. Also a lead tracker or sales pipeline prototype.">
+<style>
+:root{--bg:#eef3f6;--card:#fff;--ink:#132a3a;--mute:#526b7b;--line:#cbd8e0;--leak:#b4232c;--ok:#0b6e69;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c25;--card:#172935;--ink:#e6eff4;--mute:#9db4c2;--line:#2d4555;--leak:#ff8b8f;--ok:#5fd0c4;--on:#0f1c25;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c25;--card:#172935;--ink:#e6eff4;--mute:#9db4c2;--line:#2d4555;--leak:#ff8b8f;--ok:#5fd0c4;--on:#0f1c25;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:44rem;margin:auto;padding:1.25rem}
+h1{margin:0;font-size:1.8rem}p{margin:.3rem 0}.m{color:var(--mute);font-size:.9rem}
+#sum{font-size:1.25rem;margin:1rem 0;border-left:6px solid var(--leak);padding-left:.8rem}
+button{font:inherit;padding:.4rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+#add{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}input,select{font:inherit;padding:.4rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
+button[aria-pressed=true],.go{background:var(--ok);border-color:var(--ok);color:var(--on)}
+article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem;margin:.7rem 0}
+.row{display:flex;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+.leak{color:var(--leak);font-weight:600}.ok{color:var(--ok);font-weight:600}
+blockquote{margin:.6rem 0;padding:.6rem;border:1px dashed var(--line);border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Pipeline leak finder</h1>
+<p class="m">A candidate’s demo using made-up leads. Nothing is actually sent.</p>
+<p id="sum" aria-live="polite"></p>
+<div id="chan"></div>
+<form id="add">
+<input name="n" placeholder="Name" aria-label="Name" required>
+<input name="co" placeholder="Company" aria-label="Company" required>
+<select name="src" aria-label="Channel"><option>Website</option><option>WhatsApp</option><option>Missed call</option></select>
+<input name="val" type="number" min="0" placeholder="Deal value in ₹" aria-label="Deal value in rupees" required>
+<input name="hrs" type="number" min="0" step="0.5" placeholder="Hours waiting" aria-label="Hours waiting" required>
+<button>Add lead</button>
+</form>
+<div id="filters"></div>
+<div id="list"></div>
+<p class="m">How it decides: a lead is leaking when the wait since last contact passes its limit (website 4 h, WhatsApp 2 h, missed call 1 h). Highest value comes first. Message drafts use fixed templates; an AI model could write them in a next version.</p>
+</main>
+<script>
+const limit={Website:4,WhatsApp:2,'Missed call':1};
+const leads=[['Arun','Kaveri Textiles','Website',30,450000],['Priya','Nila Foods','WhatsApp',1,120000],['Karthik','Zenith Pumps','Missed call',6,800000],['Divya','BrightDesk','Website',2,200000],['Imran','Coral Logistics','WhatsApp',20,300000],['Meena','Urban Clinics','Missed call',0.5,150000]].map(([name,co,src,hrs,val])=>({name,co,src,hrs,val,done:false,open:false}));
+const rs=n=>'₹'+n.toLocaleString('en-IN');
+const isLeak=l=>!l.done&&l.hrs>limit[l.src];
+let filter='All';
+const $=id=>document.getElementById(id);
+function draft(l){return l.src==='Missed call'?`Call script: “Hi ${l.name}, sorry we missed your call. What can we help ${l.co} with?”`:`WhatsApp: “Hi ${l.name}, thanks for reaching out from ${l.co}. Is today a good time for a 10-minute call?”`}
+function render(){
+const leaks=leads.filter(isLeak);
+$('sum').textContent=leaks.length?`${leaks.length} leads worth ${rs(leaks.reduce((s,l)=>s+l.val,0))} are waiting too long.`:'No leaks. Every lead has been followed up in time.';
+const total=leaks.reduce((s,l)=>s+l.val,0);
+$('chan').innerHTML=Object.keys(limit).map(c=>{const v=leaks.filter(l=>l.src===c).reduce((s,l)=>s+l.val,0);return `<div class="row m"><span>${c}</span><span>${rs(v)} at risk</span></div><div style="height:8px;background:var(--leak);width:${total?v/total*100:0}%"></div>`}).join('');
+$('filters').innerHTML=['All','Website','WhatsApp','Missed call'].map(f=>`<button data-f="${f}" aria-pressed="${f===filter}">${f}</button>`).join(' ');
+$('list').innerHTML=leads.map((l,i)=>[l,i]).filter(([l])=>filter==='All'||l.src===filter).sort(([a],[b])=>isLeak(b)-isLeak(a)||b.val-a.val).map(([l,i])=>`<article><div class="row"><strong>${l.name}, ${l.co}</strong><span>${rs(l.val)}</span></div><div class="row"><span class="m">${l.src}, last contact ${l.hrs} h ago</span><span class="${isLeak(l)?'leak':'ok'}">${l.done?'Followed up':isLeak(l)?'Leaking':'On time'}</span></div>${l.done?'':l.open?`<blockquote>${draft(l)}</blockquote><button class="go" data-d="${i}">Mark followed up</button>`:`<button data-o="${i}">Draft follow-up</button>`}</article>`).join('')}
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.f)filter=d.f;else if(d.o)leads[d.o].open=true;else if(d.d)leads[d.d].done=true;else return;render()});
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+$('add').addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));leads.push({name:esc(f.n),co:esc(f.co),src:f.src,hrs:+f.hrs,val:+f.val,done:false,open:false});filter='All';e.target.reset();render()});
+render();
+</script>
+</body>
+</html>
